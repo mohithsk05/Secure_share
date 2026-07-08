@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Client Portal — SecureShare{% endblock %}
+{% block head %}
+<style>
+.files-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1.25rem}
+.file-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem;transition:all .2s;position:relative;overflow:hidden}
+.file-card:hover{border-color:var(--border2);transform:translateY(-2px);box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.file-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.file-card-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;margin-bottom:1rem}
+.file-card-name{font-weight:600;font-size:.925rem;margin-bottom:.25rem;word-break:break-all}
+.file-card-meta{font-size:.78rem;color:var(--text2);margin-bottom:.15rem;display:flex;align-items:center;gap:.35rem}
+.file-card-footer{display:flex;align-items:center;justify-content:space-between;margin-top:1rem;padding-top:.75rem;border-top:1px solid var(--border)}
+.expiry-chip{font-size:.7rem;padding:.15rem .5rem;border-radius:20px;font-weight:600}
+.exp-ok{background:rgba(16,185,129,.1);color:var(--green)}
+.exp-soon{background:rgba(245,158,11,.1);color:var(--yellow)}
+.exp-never{background:var(--border2);color:var(--text3)}
+.empty-state{text-align:center;padding:5rem 2rem;color:var(--text2)}
+.empty-state i{font-size:4rem;opacity:.2;display:block;margin-bottom:1.5rem}
+</style>
+{% endblock %}
+{% block content %}
+<div class="container">
+  <div class="page-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem">
+    <div>
+      <h1>Welcome, {{ session.name }} 👋</h1>
+      <p>Browse and download documents shared with you</p>
+    </div>
+    <div style="display:flex;align-items:center;gap:.75rem">
+      <input type="text" id="search" placeholder="🔍  Search files…" style="width:220px" oninput="filterCards(this.value)"/>
+      <span style="font-family:'JetBrains Mono',monospace;font-size:.8rem;color:var(--text2)">{{ docs|length }} file{{ 's' if docs|length!=1 }}</span>
+    </div>
+  </div>
+
+  {% if docs %}
+  <div class="files-grid" id="files-grid">
+    {% for doc in docs %}
+    {% set ext = doc.filename.rsplit('.',1)[-1].lower() %}
+    <div class="file-card" data-name="{{ doc.original_name|lower }}">
+      <div class="file-card-icon
+        {% if ext=='pdf' %}icon-pdf
+        {% elif ext in ['png','jpg','jpeg','gif'] %}icon-img
+        {% elif ext in ['doc','docx','xls','xlsx','pptx'] %}icon-doc
+        {% elif ext=='zip' %}icon-zip
+        {% else %}icon-default{% endif %}">
+        <i class="fa {% if ext=='pdf' %}fa-file-pdf{% elif ext in ['png','jpg','jpeg','gif'] %}fa-file-image{% elif ext in ['doc','docx'] %}fa-file-word{% elif ext in ['xls','xlsx'] %}fa-file-excel{% elif ext=='pptx' %}fa-file-powerpoint{% elif ext=='zip' %}fa-file-archive{% else %}fa-file{% endif %}"></i>
+      </div>
+
+      <div class="file-card-name">{{ doc.original_name }}</div>
+      {% if doc.description %}
+      <div class="file-card-meta"><i class="fa fa-align-left"></i> {{ doc.description[:80] }}{% if doc.description|length>80 %}…{% endif %}</div>
+      {% endif %}
+      <div class="file-card-meta"><i class="fa fa-hdd"></i> {{ "%.1f"|format(doc.file_size/1024) }} KB</div>
+      <div class="file-card-meta"><i class="fa fa-calendar-alt"></i> Uploaded {{ doc.uploaded_at.strftime('%d %b %Y') }}</div>
+
+      <div class="file-card-footer">
+        <span class="expiry-chip
+          {% if doc.expiry_date %}
+            {% if (doc.expiry_date-now).days < 3 %}exp-soon{% else %}exp-ok{% endif %}
+          {% else %}exp-never{% endif %}">
+          <i class="fa fa-clock"></i>
+          {% if doc.expiry_date %}
+            {% set diff=(doc.expiry_date-now).days %}
+            {% if diff==0 %}Expires today{% elif diff==1 %}1 day left{% else %}{{ diff }} days left{% endif %}
+          {% else %}No expiry{% endif %}
+        </span>
+        <a href="{{ url_for('download_file', doc_id=doc._id) }}" class="btn btn-primary btn-sm">
+          <i class="fa fa-download"></i> Download
+        </a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i class="fa fa-inbox"></i>
+    <h3 style="color:var(--text);margin-bottom:.5rem">No files available</h3>
+    <p>The admin hasn't shared any documents yet. Check back later.</p>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+function filterCards(q) {
+  document.querySelectorAll('.file-card').forEach(c=>{
+    c.style.display = c.dataset.name.includes(q.toLowerCase()) ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}

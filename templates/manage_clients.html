@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Manage Clients{% endblock %}
+{% block content %}
+<div class="container">
+  <div style="margin-bottom:1.5rem">
+    <a href="{{ url_for('admin_dashboard') }}" class="btn btn-ghost btn-sm"><i class="fa fa-arrow-left"></i> Back</a>
+  </div>
+  <div class="page-header"><h1>Client Management</h1></div>
+  <div style="display:grid;grid-template-columns:2fr 1fr;gap:1.5rem">
+    <div class="card">
+      <div class="card-header"><span class="card-title"><i class="fa fa-users"></i> All Clients ({{ clients|length }})</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Logins</th><th>Last Login</th><th></th></tr></thead>
+          <tbody>
+          {% for c in clients %}
+          <tr>
+            <td><strong>{{ c.name }}</strong></td>
+            <td style="font-size:.8rem;color:var(--text2)">{{ c.email }}</td>
+            <td style="font-family:'JetBrains Mono',monospace;font-size:.85rem">{{ c.login_count }}</td>
+            <td style="font-size:.78rem;color:var(--text2)">
+              {% if c.last_login %}{{ c.last_login.timestamp.strftime('%d %b %Y') }}{% else %}Never{% endif %}
+            </td>
+            <td>
+              <form method="POST" action="{{ url_for('delete_client', uid=c._id) }}" onsubmit="return confirm('Remove this client?')" style="margin:0">
+                <button class="btn btn-danger btn-sm" type="submit"><i class="fa fa-trash"></i></button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title"><i class="fa fa-user-plus"></i> Add Client</span></div>
+      <form method="POST" action="{{ url_for('add_client') }}">
+        <div class="form-group"><label>Name</label><input type="text" name="name" required/></div>
+        <div class="form-group"><label>Email</label><input type="email" name="email" required/></div>
+        <div class="form-group"><label>Password</label><input type="password" name="password" required/></div>
+        <button class="btn btn-success" style="width:100%" type="submit"><i class="fa fa-plus"></i> Add</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Access Logs — {{ doc.original_name }}{% endblock %}
+{% block content %}
+<div class="container">
+  <div style="margin-bottom:1.5rem">
+    <a href="{{ url_for('admin_dashboard') }}" class="btn btn-ghost btn-sm"><i class="fa fa-arrow-left"></i> Back to Dashboard</a>
+  </div>
+  <div class="page-header">
+    <h1>Access Logs</h1>
+    <p style="font-family:'JetBrains Mono',monospace;font-size:.85rem">{{ doc.original_name }}</p>
+  </div>
+
+  <div class="stats-grid" style="grid-template-columns:repeat(3,1fr)">
+    <div class="stat-card stat-blue">
+      <div class="stat-value">{{ logs|length }}</div>
+      <div class="stat-label">Total Downloads</div>
+      <i class="fa fa-download stat-icon"></i>
+    </div>
+    <div class="stat-card stat-green">
+      <div class="stat-value">{{ logs|map(attribute='user_email')|unique|list|length }}</div>
+      <div class="stat-label">Unique Users</div>
+      <i class="fa fa-users stat-icon"></i>
+    </div>
+    <div class="stat-card stat-yellow">
+      <div class="stat-value">{{ "%.1f"|format(doc.file_size/1024) }} KB</div>
+      <div class="stat-label">File Size</div>
+      <i class="fa fa-hdd stat-icon"></i>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title"><i class="fa fa-history"></i> Download History</span>
+      <span style="font-size:.8rem;color:var(--text2)">Most recent first</span>
+    </div>
+    {% if logs %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>#</th><th>User</th><th>Email</th><th>Date & Time</th><th>IP Address</th></tr>
+        </thead>
+        <tbody>
+        {% for log in logs %}
+        <tr>
+          <td style="font-family:'JetBrains Mono',monospace;font-size:.8rem;color:var(--text3)">{{ loop.index }}</td>
+          <td>
+            <div style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:.7rem;margin-right:.5rem;vertical-align:middle">
+              {{ log.user_name[0]|upper }}
+            </div>{{ log.user_name }}
+          </td>
+          <td style="font-size:.8rem;color:var(--text2)">{{ log.user_email }}</td>
+          <td style="font-size:.8rem;color:var(--text2);font-family:'JetBrains Mono',monospace">{{ log.timestamp.strftime('%d %b %Y  %H:%M:%S') }}</td>
+          <td style="font-family:'JetBrains Mono',monospace;font-size:.78rem;color:var(--text3)">{{ log.ip or '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div style="text-align:center;padding:3rem;color:var(--text2)">
+      <i class="fa fa-download" style="font-size:2.5rem;opacity:.2;display:block;margin-bottom:.75rem"></i>
+      No downloads yet for this document.
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

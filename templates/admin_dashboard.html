@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard — SecureShare{% endblock %}
+{% block head %}
+<style>
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.5rem}
+@media(max-width:900px){.grid2,.grid3{grid-template-columns:1fr}}
+.tab-nav{display:flex;gap:.5rem;margin-bottom:1.5rem;border-bottom:1px solid var(--border);padding-bottom:0}
+.tab-btn{background:none;border:none;color:var(--text2);font-family:inherit;font-size:.9rem;font-weight:500;padding:.6rem 1rem;cursor:pointer;position:relative;transition:color .2s}
+.tab-btn.active{color:var(--accent)}
+.tab-btn.active::after{content:'';position:absolute;bottom:-1px;left:0;right:0;height:2px;background:var(--accent);border-radius:2px 2px 0 0}
+.tab-pane{display:none}.tab-pane.active{display:block}
+.file-row td:first-child{width:42px}
+.size-text{font-family:'JetBrains Mono',monospace;font-size:.75rem;color:var(--text2)}
+.expiry-critical{color:var(--red)!important}
+.expiry-warning{color:var(--yellow)!important}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.modal-overlay.open{display:flex}
+.modal{background:var(--surface);border:1px solid var(--border2);border-radius:var(--radius);padding:1.75rem;width:100%;max-width:480px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.modal h3{margin-bottom:1.25rem;font-size:1.1rem}
+.action-btns{display:flex;gap:.5rem;flex-wrap:wrap}
+</style>
+{% endblock %}
+{% block content %}
+<div class="container">
+  <div class="page-header">
+    <h1>Admin Dashboard</h1>
+    <p>Manage files, clients and monitor access activity</p>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-grid" id="stats-grid">
+    <div class="stat-card stat-blue">
+      <div class="stat-value" id="s-docs">{{ documents|length }}</div>
+      <div class="stat-label">Total Documents</div>
+      <i class="fa fa-file stat-icon"></i>
+    </div>
+    <div class="stat-card stat-green">
+      <div class="stat-value" id="s-clients">{{ clients|length }}</div>
+      <div class="stat-label">Total Clients</div>
+      <i class="fa fa-users stat-icon"></i>
+    </div>
+    <div class="stat-card stat-yellow">
+      <div class="stat-value" id="s-logins">{{ total_client_logins }}</div>
+      <div class="stat-label">Client Logins</div>
+      <i class="fa fa-sign-in-alt stat-icon"></i>
+    </div>
+    <div class="stat-card stat-red">
+      <div class="stat-value" id="s-expired">{{ docs|selectattr('expired')|list|length }}</div>
+      <div class="stat-label">Expired Docs</div>
+      <i class="fa fa-clock stat-icon"></i>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tab-nav">
+    <button class="tab-btn active" onclick="switchTab('files',this)"><i class="fa fa-folder-open"></i> Files</button>
+    <button class="tab-btn" onclick="switchTab('upload',this)"><i class="fa fa-upload"></i> Upload</button>
+    <button class="tab-btn" onclick="switchTab('clients',this)"><i class="fa fa-users"></i> Clients</button>
+  </div>
+
+  <!-- Files Tab -->
+  <div class="tab-pane active" id="tab-files">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title"><i class="fa fa-file-alt"></i> Uploaded Documents ({{ docs|length }})</span>
+        <input type="text" id="search-files" placeholder="🔍  Search files…" style="width:220px;padding:.4rem .8rem;font-size:.82rem" oninput="filterFiles(this.value)"/>
+      </div>
+      {% if docs %}
+      <div class="table-wrap">
+        <table id="files-table">
+          <thead>
+            <tr>
+              <th></th><th>File Name</th><th>Size</th><th>Uploaded</th>
+              <th>Expiry</th><th>Status</th><th>Downloads</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for doc in docs %}
+          {% set ext = doc.filename.rsplit('.',1)[-1].lower() %}
+          <tr class="file-row" data-name="{{ doc.original_name|lower }}">
+            <td>
+              <div class="file-icon
+                {% if ext in ['pdf'] %}icon-pdf
+                {% elif ext in ['png','jpg','jpeg','gif','webp'] %}icon-img
+                {% elif ext in ['doc','docx','xls','xlsx','pptx'] %}icon-doc
+                {% elif ext in ['zip','rar','7z'] %}icon-zip
+                {% else %}icon-default{% endif %}">
+                <i class="fa {% if ext=='pdf' %}fa-file-pdf{% elif ext in ['png','jpg','jpeg','gif'] %}fa-file-image{% elif ext in ['doc','docx'] %}fa-file-word{% elif ext in ['xls','xlsx'] %}fa-file-excel{% elif ext in ['zip'] %}fa-file-archive{% else %}fa-file{% endif %}"></i>
+              </div>
+            </td>
+            <td>
+              <div style="font-weight:500;font-size:.875rem">{{ doc.original_name }}</div>
+              <div style="font-size:.72rem;color:var(--text2);margin-top:.1rem">{{ doc.uploaded_by }}</div>
+            </td>
+            <td class="size-text">{{ "%.1f"|format(doc.file_size/1024) }} KB</td>
+            <td style="font-size:.8rem;color:var(--text2)">{{ doc.uploaded_at.strftime('%d %b %Y') }}</td>
+            <td style="font-size:.8rem">
+              {% if doc.expiry_date %}
+                {% set diff = (doc.expiry_date - now).days %}
+                <span class="{% if diff<0 %}expiry-critical{% elif diff<3 %}expiry-warning{% endif %}">
+                  {{ doc.expiry_date.strftime('%d %b %Y') }}
+                  {% if diff>=0 %}<br><small style="opacity:.7">({{ diff }}d left)</small>{% endif %}
+                </span>
+              {% else %}
+                <span style="color:var(--text3)">Never</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if doc.expired %}<span class="badge badge-expired"><i class="fa fa-times-circle"></i> Expired</span>
+              {% else %}<span class="badge badge-active"><i class="fa fa-check-circle"></i> Active</span>{% endif %}
+            </td>
+            <td style="text-align:center">
+              <a href="{{ url_for('doc_access_log', doc_id=doc._id) }}" style="font-family:'JetBrains Mono',monospace;font-size:.9rem;color:var(--accent);text-decoration:none">
+                {{ doc.access_count }} <i class="fa fa-external-link-alt" style="font-size:.7rem"></i>
+              </a>
+            </td>
+            <td>
+              <div class="action-btns">
+                <a href="{{ url_for('doc_access_log', doc_id=doc._id) }}" class="btn btn-ghost btn-sm"><i class="fa fa-eye"></i> Logs</a>
+                <form method="POST" action="{{ url_for('delete_file', doc_id=doc._id) }}" onsubmit="return confirm('Delete this file permanently?')" style="margin:0">
+                  <button class="btn btn-danger btn-sm" type="submit"><i class="fa fa-trash"></i></button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div style="text-align:center;padding:3rem;color:var(--text2)">
+        <i class="fa fa-folder-open" style="font-size:3rem;opacity:.3;display:block;margin-bottom:1rem"></i>
+        No documents uploaded yet. Use the Upload tab to get started.
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Upload Tab -->
+  <div class="tab-pane" id="tab-upload">
+    <div class="grid2">
+      <div class="card">
+        <div class="card-header"><span class="card-title"><i class="fa fa-upload"></i> Upload New Document</span></div>
+        <form method="POST" action="{{ url_for('upload_file') }}" enctype="multipart/form-data">
+          <div class="form-group">
+            <label>Select File</label>
+            <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()">
+              <i class="fa fa-cloud-upload-alt"></i>
+              <div style="color:var(--text2);font-size:.9rem;margin-top:.5rem">Click to browse or drag & drop</div>
+              <div style="color:var(--text3);font-size:.75rem;margin-top:.25rem">PDF, Images, Word, Excel, ZIP — max 50 MB</div>
+              <div id="file-selected" style="margin-top:.75rem;font-size:.85rem;color:var(--accent);display:none"></div>
+            </div>
+            <input type="file" id="file-input" name="file" style="display:none" accept=".pdf,.png,.jpg,.jpeg,.gif,.docx,.doc,.xlsx,.xls,.txt,.zip,.pptx" onchange="showSelected(this)"/>
+          </div>
+          <div class="form-group">
+            <label>Description (optional)</label>
+            <textarea name="description" placeholder="Brief description of this document…"></textarea>
+          </div>
+          <div class="form-group">
+            <label>Expiry (days from now)</label>
+            <input type="number" name="expiry_days" min="1" max="365" placeholder="Leave blank for no expiry"/>
+          </div>
+          <button class="btn btn-primary" type="submit" style="width:100%"><i class="fa fa-upload"></i> Upload Document</button>
+        </form>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title"><i class="fa fa-info-circle"></i> Upload Guidelines</span></div>
+        <ul style="color:var(--text2);font-size:.875rem;line-height:2;list-style:none">
+          <li><i class="fa fa-check" style="color:var(--green);width:18px"></i> PDF, DOC, DOCX, XLS, XLSX, PPTX</li>
+          <li><i class="fa fa-check" style="color:var(--green);width:18px"></i> PNG, JPG, JPEG, GIF images</li>
+          <li><i class="fa fa-check" style="color:var(--green);width:18px"></i> ZIP archives and TXT files</li>
+          <li><i class="fa fa-times" style="color:var(--red);width:18px"></i> Executable files (.exe, .sh, .bat)</li>
+          <li><i class="fa fa-times" style="color:var(--red);width:18px"></i> Files over 50 MB</li>
+        </ul>
+        <hr style="border-color:var(--border);margin:1rem 0"/>
+        <div style="font-size:.8rem;color:var(--text2)">
+          <i class="fa fa-clock" style="color:var(--yellow)"></i>
+          <strong style="color:var(--text)"> Expiry</strong> — Set a number of days after which
+          the document will no longer be accessible by clients.
+          Leave blank for permanent access.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clients Tab -->
+  <div class="tab-pane" id="tab-clients">
+    <div class="grid2">
+      <div class="card">
+        <div class="card-header"><span class="card-title"><i class="fa fa-users"></i> Registered Clients</span></div>
+        {% if clients %}
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Actions</th></tr></thead>
+            <tbody>
+            {% for c in clients %}
+            <tr>
+              <td>
+                <div style="width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:.8rem;margin-right:.5rem;vertical-align:middle">
+                  {{ c.name[0]|upper }}
+                </div>{{ c.name }}
+              </td>
+              <td style="font-size:.8rem;color:var(--text2)">{{ c.email }}</td>
+              <td style="font-size:.75rem;color:var(--text2)">{{ c.created_at.strftime('%d %b %Y') }}</td>
+              <td>
+                <form method="POST" action="{{ url_for('delete_client', uid=c._id) }}" onsubmit="return confirm('Remove this client?')" style="margin:0">
+                  <button class="btn btn-danger btn-sm" type="submit"><i class="fa fa-trash"></i></button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p style="color:var(--text2);font-size:.875rem">No clients yet.</p>
+        {% endif %}
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title"><i class="fa fa-user-plus"></i> Add New Client</span></div>
+        <form method="POST" action="{{ url_for('add_client') }}">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" name="name" placeholder="Jane Smith" required/>
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" name="email" placeholder="jane@company.com" required/>
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input type="password" name="password" placeholder="••••••••" required/>
+          </div>
+          <button class="btn btn-success" type="submit" style="width:100%"><i class="fa fa-user-plus"></i> Add Client</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  btn.classList.add('active');
+}
+function showSelected(input) {
+  const el = document.getElementById('file-selected');
+  if(input.files[0]){ el.textContent='📎 '+input.files[0].name; el.style.display='block'; }
+}
+function filterFiles(q){
+  document.querySelectorAll('#files-table .file-row').forEach(row=>{
+    row.style.display = row.dataset.name.includes(q.toLowerCase())?'':'none';
+  });
+}
+// Drag & drop
+const zone = document.getElementById('upload-zone');
+if(zone){
+  zone.addEventListener('dragover',e=>{e.preventDefault();zone.style.borderColor='var(--accent)'});
+  zone.addEventListener('dragleave',()=>zone.style.borderColor='');
+  zone.addEventListener('drop',e=>{
+    e.preventDefault(); zone.style.borderColor='';
+    const inp = document.getElementById('file-input');
+    inp.files = e.dataTransfer.files; showSelected(inp);
+  });
+}
+</script>
+{% endblock %}
